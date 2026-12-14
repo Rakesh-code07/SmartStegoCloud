@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartStego Cloud — Secure Messaging, Steganography &amp; Access Monitoring</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
+</head>
+<body>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- AUTHENTICATION SCREEN -->
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+            <circle cx="12" cy="11" r="3"/>
+          </svg>
+        </div>
+        <div>
+          <h1>SmartStego Cloud</h1>
+          <p>Confidential File Sharing, AES-256-GCM Steganography &amp; Real-Time Monitoring</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" data-auth-tab="login">Sign In</button>
+        <button class="auth-tab" data-auth-tab="register">Register</button>
+        <button class="auth-tab" data-auth-tab="verify">Verify Email</button>
+        <button class="auth-tab" data-auth-tab="reset">Reset Password</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="form-login" class="auth-form active">
+        <div class="field">
+          <label for="login-identifier">Username, Email, or Unique ID (SS-...)</label>
+          <input id="login-identifier" type="text" required placeholder="alice or alice@example.com" />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" required placeholder="••••••••" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Sign In Securely</button>
+        <div class="auth-links">
+          <button type="button" class="link-btn" data-switch-auth="reset">Forgot password?</button>
+          <button type="button" class="link-btn" data-switch-auth="register">Create new account</button>
+        </div>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="form-register" class="auth-form">
+        <div class="field">
+          <label for="reg-username">Username (3-30 letters, numbers, _)</label>
+          <input id="reg-username" type="text" required pattern="[a-zA-Z0-9_]{3,30}" placeholder="alice_sec" />
+        </div>
+        <div class="field">
+          <label for="reg-display">Display Name</label>
+          <input id="reg-display" type="text" required placeholder="Alice Johnson" />
+        </div>
+        <div class="field">
+          <label for="reg-email">Email Address (for OTP Verification)</label>
+          <input id="reg-email" type="email" required placeholder="alice@example.com" />
+        </div>
+        <div class="field">
+          <label for="reg-password">Password (minimum 8 characters)</label>
+          <input id="reg-password" type="password" required minlength="8" placeholder="At least 8 characters" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Create Account &amp; Send OTP</button>
+      </form>
+
+      <!-- VERIFY EMAIL FORM -->
+      <form id="form-verify" class="auth-form">
+        <div class="info-banner">
+          Unverified accounts cannot access messaging, file sharing, or steganography. Enter the 6-digit OTP sent to your email.
+        </div>
+        <div id="verify-dev-notice" class="dev-otp-box hidden"></div>
+        <div class="field">
+          <label for="verify-email">Registered Email</label>
+          <input id="verify-email" type="email" required placeholder="alice@example.com" />
+        </div>
+        <div class="field">
+          <label for="verify-otp">6-Digit Email OTP</label>
+          <input id="verify-otp" type="text" required maxlength="6" placeholder="123456" />
+        </div>
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary">Verify &amp; Continue</button>
+          <button type="button" id="btn-resend-verify" class="btn btn-secondary">Resend OTP</button>
+        </div>
+      </form>
+
+      <!-- RESET PASSWORD FORM -->
+      <form id="form-reset" class="auth-form">
+        <div id="reset-dev-notice" class="dev-otp-box hidden"></div>
+        <div class="field">
+          <label for="reset-email">Account Email</label>
+          <div class="inline-input">
+            <input id="reset-email" type="email" required placeholder="alice@example.com" />
+            <button type="button" id="btn-send-reset-otp" class="btn btn-secondary">Send OTP</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="reset-otp">Reset OTP Code</label>
+          <input id="reset-otp" type="text" maxlength="6" placeholder="6-digit OTP" />
+        </div>
+        <div class="field">
+          <label for="reset-new-password">New Password (min 8 chars)</label>
+          <input id="reset-new-password" type="password" minlength="8" placeholder="New secure password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Reset Password</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- MAIN APPLICATION DASHBOARD -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- LEFT SIDEBAR -->
+    <aside id="left-sidebar" class="left-sidebar">
+      <div class="sidebar-header">
+        <div class="brand-compact">
+          <div class="brand-logo-sm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+            </svg>
+          </div>
+          <span>SmartStego Cloud</span>
+        </div>
+        <div class="header-actions">
+          <button id="btn-new-group" class="icon-btn" title="Create Group Chat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </button>
+          <button id="btn-logout" class="icon-btn" title="Logout">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Current User Profile Card -->
+      <div class="my-profile-bar" id="my-profile-bar">
+        <div class="avatar" id="my-avatar">A</div>
+        <div class="profile-meta">
+          <div class="profile-name-row">
+            <strong id="my-display-name">Loading...</strong>
+            <span class="verified-pill" title="Email Verified">Verified</span>
+          </div>
+          <div class="profile-sub">
+            <span id="my-username">@user</span> • <code id="my-uid">SS-000000</code>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sidebar Navigation -->
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-view="chats" data-chat-filter="private">
+          <span class="nav-label">Private Chats</span>
+        </button>
+        <button class="nav-item" data-view="chats" data-chat-filter="group">
+          <span class="nav-label">Group Chats</span>
+        </button>
+        <button class="nav-item" data-view="contacts">
+          <span class="nav-label">Contacts</span>
+        </button>
+        <button class="nav-item" data-view="stego">
+          <span class="nav-label">Steganography</span>
+        </button>
+        <button class="nav-item" data-view="security">
+          <span class="nav-label">Security Centre</span>
+          <span id="alert-badge" class="badge-count hidden">0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-label">Settings</span>
+        </button>
+      </nav>
+
+      <!-- Search Users / Filter -->
+      <div class="sidebar-search">
+        <input id="sidebar-search-input" type="search" placeholder="Search users by @username or SS-ID..." />
+      </div>
+
+      <!-- Sidebar Dynamic List (Conversations or Search Results) -->
+      <div id="sidebar-list" class="sidebar-list"></div>
+    </aside>
+
+    <!-- MAIN CONTENT WORKSPACE -->
+    <main class="main-workspace">
+      <!-- VIEW 1: CHAT WORKSPACE -->
+      <section id="view-chats" class="workspace-view active">
+        <div id="chat-empty-state" class="empty-state">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+              <path d="M9 12l2 2 4-4"/>
+            </svg>
+          </div>
+          <h2>SmartStego Cloud Encrypted Workspace</h2>
+          <p>Select a private or group chat, or search for a user by <strong>@username</strong> or <strong>SS-ID</strong> to start sharing confidential files.</p>
+          <div class="quick-pills">
+            <span class="pill">AES-256-GCM Encryption</span>
+            <span class="pill">Email OTP File Unlock</span>
+            <span class="pill">Dynamic Watermarking</span>
+            <span class="pill">LSB Steganography</span>
+          </div>
+        </div>
+
+        <div id="chat-active-area" class="chat-active-area hidden">
+          <!-- Chat Header -->
+          <header class="chat-header">
+            <button id="btn-mobile-back" class="icon-btn mobile-only" title="Back to chats">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <div class="avatar" id="chat-peer-avatar">U</div>
+            <div class="chat-peer-info">
+              <div class="chat-peer-title">
+                <strong id="chat-peer-name">Conversation</strong>
+                <span id="chat-peer-uid" class="uid-tag"></span>
+              </div>
+              <div id="chat-peer-status" class="chat-peer-status">Offline</div>
+            </div>
+            <div class="chat-header-controls">
+              <div class="mode-switch-wrap" title="Confidential Sharing is enabled by default">
+                <label class="mode-toggle">
+                  <input type="checkbox" id="toggle-confidential-mode" checked />
+                  <span class="mode-slider"></span>
+                </label>
+                <span id="mode-label-badge" class="mode-badge confidential">Confidential Mode</span>
+              </div>
+              <button id="btn-group-info" class="btn btn-sm btn-secondary hidden">Group Members</button>
+              <button id="btn-toggle-right-panel" class="btn btn-sm btn-secondary">Security Panel</button>
+            </div>
+          </header>
+
+          <!-- Confidential Mode Banner -->
+          <div id="sharing-mode-banner" class="sharing-mode-banner confidential">
+            <span class="dot-indicator"></span>
+            <span id="sharing-mode-text">
+              <strong>Confidential Sharing Active (Default):</strong> AES-256-GCM encryption, recipient-only access, email OTP unlock, dynamic watermark, expiry/revocation &amp; anti-forwarding enforced.
+            </span>
+          </div>
+
+          <!-- Message History -->
+          <div id="message-list" class="message-list"></div>
+
+          <!-- Message & File Composer -->
+          <footer class="chat-composer">
+            <div class="attach-menu-wrap">
+              <button id="btn-attach-toggle" type="button" class="icon-btn attach-btn" title="Attach Secure File">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+              </button>
+              <div id="attach-popover" class="attach-popover hidden">
+                <button type="button" class="attach-option" data-accept=".pdf,.doc,.docx,.xls,.xlsx,.txt">Document (PDF / Word / Excel / TXT)</button>
+                <button type="button" class="attach-option" data-accept=".jpg,.jpeg,.png">Image (JPG / PNG)</button>
+                <button type="button" class="attach-option" data-accept=".mp3,.wav,.ogg,.m4a,.mp4,.webm,.mov">Audio / Video</button>
+              </div>
+              <input type="file" id="hidden-file-input" class="hidden" />
+            </div>
+
+            <form id="form-send-message" class="composer-form">
+              <input id="message-input" type="text" autocomplete="off" placeholder="Write an encrypted message..." />
+              <button type="submit" class="btn btn-primary send-btn" title="Send">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                <span>Send</span>
+              </button>
+            </form>
+          </footer>
+        </div>
+      </section>
+
+      <!-- VIEW 2: CONTACTS DIRECTORY -->
+      <section id="view-contacts" class="workspace-view">
+        <div class="panel-page">
+          <div class="page-header">
+            <div>
+              <h2>Contacts &amp; User Discovery</h2>
+              <p>Search verified SmartStego Cloud users by username or unique ID (<code>SS-...</code>). Private emails are never exposed.</p>
+            </div>
+          </div>
+          <div class="search-bar-lg">
+            <input id="contacts-search-input" type="search" placeholder="Search by @username, display name, or SS-ID..." />
+            <button id="btn-contacts-search" class="btn btn-primary">Search Users</button>
+          </div>
+          <div id="contacts-grid" class="contacts-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: IMAGE STEGANOGRAPHY STUDIO -->
+      <section id="view-stego" class="workspace-view">
+        <div class="panel-page">
+          <div class="page-header">
+            <div>
+              <h2>Image Steganography Studio</h2>
+              <p>Hide encrypted messages or files inside lossless PNG/BMP/TIFF cover images (AES-256-GCM + PBKDF2 + RGB LSB embedding).</p>
+            </div>
+          </div>
+
+          <div class="stego-grid">
+            <!-- HIDE SECRET CARD -->
+            <div class="card">
+              <h3>Hide Secret Information</h3>
+              <form id="form-stego-hide">
+                <div class="field">
+                  <label for="stego-cover-file">1. Cover Image (Lossless PNG, BMP, TIFF)</label>
+                  <input id="stego-cover-file" type="file" accept=".png,.bmp,.tif,.tiff,image/png,image/bmp,image/tiff" required />
+                  <small id="stego-capacity-info" class="muted-text">Original cover image is preserved. Lossy JPEGs are rejected to protect LSB bits.</small>
+                </div>
+                <div class="field">
+                  <label for="stego-secret-text">2. Secret Text Message</label>
+                  <textarea id="stego-secret-text" rows="4" placeholder="Enter confidential text to conceal inside the image..."></textarea>
+                </div>
+                <div class="field">
+                  <label for="stego-attach-file">3. Optional Secret File Attachment</label>
+                  <input id="stego-attach-file" type="file" />
+                </div>
+                <div class="field">
+                  <label for="stego-hide-password">4. Encryption Key / Password (min 4 chars)</label>
+                  <input id="stego-hide-password" type="password" required minlength="4" placeholder="Secret key used for AES-256-GCM encryption" />
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">Encrypt &amp; Embed Payload</button>
+              </form>
+              <div id="stego-hide-result" class="result-box hidden"></div>
+            </div>
+
+            <!-- EXTRACT SECRET CARD -->
+            <div class="card">
+              <h3>Extract Secret Information</h3>
+              <form id="form-stego-extract">
+                <div class="field">
+                  <label for="stego-extract-file">1. Upload Stego Image (PNG)</label>
+                  <input id="stego-extract-file" type="file" accept=".png,.bmp,.tif,.tiff,image/png,image/bmp,image/tiff" required />
+                </div>
+                <div class="field">
+                  <label for="stego-extract-password">2. Decryption Key / Password</label>
+                  <input id="stego-extract-password" type="password" required placeholder="Enter the encryption key" />
+                </div>
+                <button type="submit" class="btn btn-teal btn-block">Extract &amp; Decrypt Secret</button>
+              </form>
+              <div id="stego-extract-result" class="result-box hidden"></div>
+            </div>
+          </div>
+
+          <div class="card mt-16">
+            <div class="card-header-row">
+              <h3>Steganography Operation History</h3>
+              <button id="btn-refresh-stego-history" class="btn btn-sm btn-secondary">Refresh</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Operation</th>
+                    <th>Cover / Stego File</th>
+                    <th>Payload</th>
+                    <th>Size / Capacity</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="stego-history-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: SECURITY CENTRE & REAL-TIME MONITORING -->
+      <section id="view-security" class="workspace-view">
+        <div class="panel-page">
+          <div class="page-header">
+            <div>
+              <h2>Security Centre &amp; Real-Time Access Monitoring</h2>
+              <p>Live Socket.IO monitoring of your shared files, OTP checks, consented GPS coordinates, expiries, and security alerts.</p>
+            </div>
+            <div class="header-badges">
+              <span id="socket-live-pill" class="live-pill">Live Socket Connected</span>
+              <button id="btn-refresh-security" class="btn btn-sm btn-secondary">Refresh</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Total Shared Files</span>
+              <strong id="kpi-total-shared">0</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">AES-256 Encrypted</span>
+              <strong id="kpi-encrypted">0</strong>
+            </div>
+            <div class="kpi-card kpi-success">
+              <span class="kpi-label">Successful Accesses</span>
+              <strong id="kpi-success">0</strong>
+            </div>
+            <div class="kpi-card kpi-danger">
+              <span class="kpi-label">Failed / Blocked</span>
+              <strong id="kpi-failed">0</strong>
+            </div>
+            <div class="kpi-card kpi-warn">
+              <span class="kpi-label">Expired Files</span>
+              <strong id="kpi-expired">0</strong>
+            </div>
+            <div class="kpi-card kpi-danger">
+              <span class="kpi-label">Revoked Files</span>
+              <strong id="kpi-revoked">0</strong>
+            </div>
+          </div>
+
+          <div class="security-split">
+            <div class="card">
+              <div class="card-header-row">
+                <h3>Access Activity (Last 7 Days)</h3>
+                <span class="muted-text">Granted vs Denied Events</span>
+              </div>
+              <canvas id="security-chart" width="520" height="190"></canvas>
+            </div>
+
+            <div class="card">
+              <div class="card-header-row">
+                <h3>Recent Security Alerts</h3>
+              </div>
+              <div id="security-alerts-feed" class="alerts-feed"></div>
+            </div>
+          </div>
+
+          <div class="card mt-16">
+            <div class="card-header-row">
+              <h3>Shared Files Control &amp; Status</h3>
+              <div class="filter-pills" id="sec-file-filters">
+                <button class="filter-pill active" data-filter="all">All</button>
+                <button class="filter-pill" data-filter="opened">Opened</button>
+                <button class="filter-pill" data-filter="pending">Pending</button>
+                <button class="filter-pill" data-filter="denied">Denied</button>
+                <button class="filter-pill" data-filter="expired">Expired</button>
+                <button class="filter-pill" data-filter="revoked">Revoked</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>File &amp; Ref</th>
+                    <th>Mode</th>
+                    <th>Status</th>
+                    <th>Opens</th>
+                    <th>Denied</th>
+                    <th>Expiry</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="sec-files-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-16">
+            <div class="card-header-row">
+              <h3>Real-Time Access Event Log</h3>
+              <span class="muted-text">Note: GPS coordinates appear only with receiver consent. Watermarks aid traceability but cannot block external screenshots.</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Receiver</th>
+                    <th>File</th>
+                    <th>Event / Status</th>
+                    <th>Opens &amp; Session</th>
+                    <th>Watermark Ref</th>
+                    <th>Location (Consented GPS vs IP Note)</th>
+                  </tr>
+                </thead>
+                <tbody id="sec-logs-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: SETTINGS -->
+      <section id="view-settings" class="workspace-view">
+        <div class="panel-page">
+          <div class="page-header">
+            <div>
+              <h2>Account &amp; Security Settings</h2>
+              <p>Manage your SmartStego Cloud profile and verify environment security configuration.</p>
+            </div>
+          </div>
+          <div class="card max-w-md">
+            <form id="form-settings">
+              <div class="field">
+                <label>Unique User ID</label>
+                <input id="set-uid" type="text" readonly />
+              </div>
+              <div class="field">
+                <label>Verified Email</label>
+                <input id="set-email" type="text" readonly />
+              </div>
+              <div class="field">
+                <label for="set-display-name">Display Name</label>
+                <input id="set-display-name" type="text" required />
+              </div>
+              <div class="field">
+                <label for="set-bio">Status / Bio</label>
+                <input id="set-bio" type="text" />
+              </div>
+              <div class="field">
+                <label for="set-color">Avatar Color</label>
+                <select id="set-color">
+                  <option value="#0f766e">Deep Teal</option>
+                  <option value="#0369a1">Ocean Blue</option>
+                  <option value="#1e3a8a">Navy Blue</option>
+                  <option value="#047857">Emerald Green</option>
+                  <option value="#0d9488">Seafoam Teal</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-primary">Save Profile</button>
+            </form>
+            <div id="smtp-status-note" class="info-banner mt-16"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- RIGHT SECURITY PANEL -->
+    <aside id="right-security-panel" class="right-security-panel">
+      <div class="right-panel-header">
+        <h3>Security Inspector</h3>
+        <button id="btn-close-right-panel" class="icon-btn" title="Close panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="right-panel-body" class="right-panel-body">
+        <div class="inspector-empty">
+          <p>Select any shared file in a conversation or Security Centre to inspect:</p>
+          <ul>
+            <li>AES-256-GCM Encryption Status</li>
+            <li>Dynamic Watermark Traceability</li>
+            <li>Authorized Receivers &amp; OTP State</li>
+            <li>Expiry, Schedule &amp; Revocation</li>
+            <li>Live Access History &amp; Alerts</li>
+          </ul>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MODAL: SHARE FILE POLICY -->
+  <div id="modal-share-file" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Share Protected File</h3>
+        <button class="icon-btn modal-close" data-close="modal-share-file">&times;</button>
+      </div>
+      <form id="form-share-file">
+        <div class="file-summary-box" id="share-file-summary"></div>
+        <div class="field">
+          <label for="share-mode-select">Sharing Mode</label>
+          <select id="share-mode-select">
+            <option value="confidential" selected>Confidential Mode (AES-256-GCM + OTP + Watermark + No Forwarding)</option>
+            <option value="normal">Normal Mode (Standard Authenticated Sharing)</option>
+          </select>
+        </div>
+        <div id="confidential-policy-fields">
+          <div class="field-grid">
+            <div class="field">
+              <label for="share-available-from">Scheduled Release (Optional)</label>
+              <input id="share-available-from" type="datetime-local" />
+            </div>
+            <div class="field">
+              <label for="share-expires-at">Expiry Date &amp; Time (Optional)</label>
+              <input id="share-expires-at" type="datetime-local" />
+            </div>
+          </div>
+          <div class="checkbox-row">
+            <label><input type="checkbox" id="share-req-otp" checked /> Require Email OTP before opening</label>
+            <label><input type="checkbox" id="share-watermark" checked /> Apply dynamic recipient watermark (PDF/Image)</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="share-caption">Caption / Note (Optional)</label>
+          <input id="share-caption" type="text" placeholder="Add a confidential note..." />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary modal-close" data-close="modal-share-file">Cancel</button>
+          <button type="submit" class="btn btn-primary">Encrypt &amp; Send File</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EMAIL OTP & LOCATION CONSENT UNLOCK -->
+  <div id="modal-otp-unlock" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Confidential File Verification</h3>
+        <button class="icon-btn modal-close" data-close="modal-otp-unlock">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="otp-file-label" class="muted-text"></p>
+        <div id="otp-dev-notice" class="dev-otp-box hidden"></div>
+
+        <div class="consent-box">
+          <h4>Location Consent (Optional)</h4>
+          <p>With your explicit permission, SmartStego Cloud records your browser GPS coordinates alongside this file access event for sender auditing. Location is never collected silently.</p>
+          <div class="btn-row">
+            <button type="button" id="btn-consent-allow" class="btn btn-sm btn-teal">Allow GPS Location</button>
+            <button type="button" id="btn-consent-deny" class="btn btn-sm btn-secondary">Decline Location</button>
+          </div>
+          <div id="consent-status-text" class="consent-status">Status: Not yet chosen (defaults to Location Unavailable)</div>
+        </div>
+
+        <form id="form-unlock-otp" class="mt-16">
+          <div class="field">
+            <label for="unlock-otp-input">Enter 6-Digit Email OTP</label>
+            <div class="inline-input">
+              <input id="unlock-otp-input" type="text" maxlength="6" required placeholder="123456" />
+              <button type="button" id="btn-resend-file-otp" class="btn btn-secondary">Resend OTP</button>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary modal-close" data-close="modal-otp-unlock">Cancel</button>
+            <button type="submit" class="btn btn-primary">Verify OTP &amp; Open File</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PROTECTED FILE VIEWER -->
+  <div id="modal-file-viewer" class="modal-backdrop hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="viewer-filename">Protected Preview</h3>
+          <small id="viewer-wm-badge" class="muted-text"></small>
+        </div>
+        <div class="btn-row">
+          <a id="viewer-download-btn" class="btn btn-sm btn-teal" href="#">Download</a>
+          <button id="btn-close-viewer" class="icon-btn">&times;</button>
+        </div>
+      </div>
+      <div class="disclaimer-bar">
+        Watermarking uniquely identifies the authorized recipient to discourage redistribution; external OS screenshots cannot be technically prevented.
+      </div>
+      <div id="viewer-content" class="viewer-content"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE GROUP / MANAGE GROUP -->
+  <div id="modal-group" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="group-modal-title">Create Group Chat</h3>
+        <button class="icon-btn modal-close" data-close="modal-group">&times;</button>
+      </div>
+      <div id="group-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT FILE EXPIRY / SCHEDULE -->
+  <div id="modal-policy-edit" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Update File Access Policy</h3>
+        <button class="icon-btn modal-close" data-close="modal-policy-edit">&times;</button>
+      </div>
+      <form id="form-policy-edit">
+        <input type="hidden" id="policy-file-id" />
+        <div class="field">
+          <label for="policy-available-from">Scheduled Release</label>
+          <input id="policy-available-from" type="datetime-local" />
+        </div>
+        <div class="field">
+          <label for="policy-expires-at">Expiry Date &amp; Time</label>
+          <input id="policy-expires-at" type="datetime-local" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary modal-close" data-close="modal-policy-edit">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Policy</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</body>
+</html>
